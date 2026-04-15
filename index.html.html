@@ -1,0 +1,743 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Battleship English: Countries Edition</title>
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --glass-bg: rgba(36,52,93,0.29);
+      --glass-blur: blur(20px);
+      --main: #20284A;
+      --radar: #354B7C;
+      --cell-idle: rgba(70,144,182,0.21);
+      --cell-hover: rgba(155,203,255,0.52);
+      --accent: #0DEDCC;
+      --hit: #ec61fb;
+      --miss: #5acaff;
+      --w: min(80vw,480px);
+      --cellsize: calc(var(--w) / 10);
+      --radius: 18px;
+      --shadow: 0 8px 32px 0 rgba(31,38,135,0.25);
+    }
+    html, body {
+      height: 100%;
+      padding: 0; margin: 0;
+      background: linear-gradient(135deg, #1b2842 0%, #395fec 100%);
+      min-height: 100vh;
+      font-family: 'Montserrat', Arial, sans-serif;
+      color: #eaf0fa;
+    }
+    body {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      overflow-x: hidden;
+      background-attachment: fixed;
+      box-sizing: border-box;
+    }
+    .container {
+      background: var(--glass-bg);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      max-width: calc(var(--w) + 2rem);
+      margin: 1.2rem;
+      backdrop-filter: var(--glass-blur);
+      padding: 2rem 1.3rem 1.7rem 1.3rem;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-width: 320px;
+    }
+    h1 {
+      margin: 0 0 0.3em 0;
+      font-size: 2.3em;
+      letter-spacing: 1.5px;
+      font-weight: 800;
+      text-align: center;
+      text-shadow: 0 2px 14px #45679e70;
+    }
+    .radar {
+      margin: 1rem auto 1.2rem auto;
+      width: var(--w);
+      height: var(--w);
+      background: radial-gradient(circle at 70% 44%, #88f1ff13 0%, #465fae17 70%, #12265e00 100%);
+      border-radius: 50%;
+      box-shadow: 0 0 30px #1a58f050, 0 0 0 8px #26cfcf18;
+      position: relative;
+      display: flex;
+      overflow: visible;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(10, 1fr);
+      grid-template-rows: repeat(10, 1fr);
+      width: var(--w);
+      height: var(--w);
+      z-index: 3;
+      position: absolute;
+      left:0; top:0; right:0; bottom:0;
+      user-select: none;
+    }
+    .cell {
+      border: 1.5px solid rgba(121,174,238,0.12);
+      background: var(--cell-idle);
+      transition: background .18s, box-shadow .17s;
+      position: relative;
+      cursor: pointer;
+      box-sizing: border-box;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: manipulation;
+    }
+    .cell:hover:not(.hit):not(.miss):not(.locked) {
+      background: var(--cell-hover);
+      z-index: 2;
+      box-shadow: 0 2px 28px #19fee239;
+    }
+    .cell.locked {
+      cursor: default;
+      pointer-events: none;
+      opacity: 0.44;
+    }
+    .cell.hit {
+      background: radial-gradient(circle, var(--hit) 60%, #c13fc5cc 100%);
+      box-shadow: 0 0 10px #ec61fb90;
+      animation: hitPulse .95s cubic-bezier(.29,1.61,.86,.83);
+    }
+    @keyframes hitPulse {
+      0% { box-shadow: 0 0 0 0 var(--hit); }
+      70% { box-shadow: 0 0 24px 10px #ec61fb60; }
+      100% { box-shadow: 0 0 0 0 var(--hit); }
+    }
+    .cell.miss {
+      background: radial-gradient(circle, var(--miss) 60%, #54b3e0aa 100%);
+      box-shadow: 0 0 10px #47e0fb44;
+      animation: missPulse .7s;
+    }
+    @keyframes missPulse {
+      0% { box-shadow: 0 0 0 0 var(--miss);}
+      60% { box-shadow: 0 0 18px 12px var(--miss);}
+      100% { box-shadow: 0 0 0 0 var(--miss);}
+    }
+    .radar .ring {
+      pointer-events: none;
+      position: absolute;
+      left: 0; top: 0; width: 100%; height: 100%;
+      border-radius: 50%;
+      border: 2px solid #3ce7e044;
+      opacity: 0.24;
+      mix-blend-mode: lighten;
+    }
+    .radar .ring.r1 { border-width:2px; transform: scale(.75);}
+    .radar .ring.r2 { border-width:2.5px; transform: scale(.55);}
+    .radar .sweep {
+      pointer-events: none;
+      position: absolute;
+      left: 0; top: 0; width: 100%; height: 100%;
+      border-radius: 50%;
+      opacity: 0.55;
+      background: conic-gradient(from 22deg at 51% 42%, #05ffe377 0 8%, #0486cb00 17% 100%);
+      z-index: 2;
+      animation: sweep 2.1s linear infinite;
+    }
+    @keyframes sweep {
+      0% { transform: rotate(0);}
+      100% { transform: rotate(360deg);}
+    }
+    .coordinates {
+      display: flex;
+      width: 100%;
+      justify-content: space-between;
+      padding: 0 .3em;
+      margin-top: -0.25em;
+      font-size: 1.06em;
+      color: #a6cbd7cc;
+    }
+    .row-coords {
+      position: absolute;
+      left: -2.1em; top: 1.5em;
+      display: flex;
+      flex-direction: column;
+      height: var(--w);
+      justify-content: space-between;
+      font-size: 1.05em;
+      color: #a4b9d2c9;
+      pointer-events: none;
+      font-weight: 600;
+    }
+    .overlay, .modal {
+      position: fixed;
+      left: 0; top: 0; width: 100vw; height: 100vh;
+      background: rgba(18,26,36,0.19);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 2000;
+      pointer-events: all;
+    }
+    .overlay { display: none; }
+    .modal {
+      background: rgba(44, 73, 120, 0.38);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(22px);
+      min-width: 280px;
+      max-width: 92vw;
+      max-width: 340px;
+      padding: 2.1em 1.2em 1.4em 1.2em;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      animation: modalPop .44s cubic-bezier(.44,.46,.24,1.21);
+    }
+    @keyframes modalPop {
+      0% { transform: scale(.8); opacity: 0;}
+      80% { transform: scale(1.04);}
+      100% { transform: scale(1);}
+    }
+    .modal-title {
+      font-size: 1.38em;
+      font-weight: 600;
+      color: #05ffe3;
+      letter-spacing: 0.03em;
+      margin-bottom: .65em;
+      text-shadow: 0 2px 9px #1dedf840;
+    }
+    .question-txt {
+      font-size: 1.13em;
+      margin-bottom: 1em;
+      min-height: 40px;
+      text-align: center;
+      color: #fff;
+      letter-spacing: .02em;
+      text-shadow: 0px 1px 8px #07295125;
+    }
+    .answers {
+      display: flex;
+      flex-direction: column;
+      gap: .7em;
+      width: 100%;
+    }
+    .answer-btn {
+      padding: .86em 0;
+      border-radius: 8px;
+      outline: none;
+      background: linear-gradient(88deg, #2fffd53c 0%, #16a7dd3b 100%);
+      border: 2px solid #18ecd47a;
+      color: #fff;
+      font-size: 1.08em;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      transition: background .13s, box-shadow .14s, border .13s;
+      cursor: pointer;
+      box-shadow: 0 2px 17px #14e4bd1a;
+      text-shadow: 0 1px 8px #15e1cf2e;
+      margin: 0 .2em;
+      width: 100%;
+      user-select: none;
+    }
+    .answer-btn:active, .answer-btn:focus {
+      border-color: #0dedcc;
+      background: linear-gradient(96deg, #0dedcc 0%, #27a4e7 100%);
+      color: #23263b;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      box-shadow: 0 3px 15px #16e7d77c;
+    }
+    .scorebox {
+      --scorebg: rgba(34,67,90,0.28);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: var(--scorebg);
+      border-radius: 11px;
+      box-shadow: 0 2px 18px #22eadd15;
+      padding: 0.38em 0.75em;
+      width: 94%;
+      margin: 0 auto 1.05em auto;
+      font-size: 1.17em;
+      font-family: inherit;
+    }
+    .scorebox span {
+      color: #72fbf1;
+      font-weight: 800;
+      margin-left: 0.5em;
+      letter-spacing: .03em;
+    }
+    .restart-btn {
+      margin: 2.3em auto 1.2em;
+      background: linear-gradient(95deg, #04ecb1 0%, #1d66e4 100%);
+      color: #042a2a;
+      border-radius: 12px;
+      padding: 1em 2.1em;
+      font-size: 1.13em;
+      font-weight: 800;
+      border: none;
+      box-shadow: 0 3px 16px #13eadd3c;
+      letter-spacing: 0.08em;
+      cursor: pointer;
+      transition: background .14s, color .12s, box-shadow .16s, border .14s;
+      border: 2.5px solid #07e1c7d8;
+    }
+    .restart-btn:hover, .restart-btn:focus {
+      color: #0dedcc;
+      background: linear-gradient(104deg,#1d66e4 0%,#04ecb1 100%);
+      box-shadow: 0 7px 26px #0dedcca1;
+      border: 2.5px solid #0dedcc;
+    }
+    /* Mobile adaptive styles */
+    @media (max-width: 670px) {
+      :root { --w: min(97vw, 370px);}
+      h1 { font-size: 1.4em;}
+      .container { padding: 1.2rem 0.7rem;}
+      .scorebox { font-size: 1em;}
+      .radar { margin-bottom: 1.15rem;}
+      .modal { max-width: 94vw;}
+      .row-coords { left: -1.3em; }
+    }
+    @media (max-width: 420px) {
+      :root { --w: min(97vw, 240px);}
+      .container { min-width: unset;}
+      .radar { width: var(--w); height: var(--w); }
+      .modal { padding: 1.4em 0.5em 1em 0.5em;}
+    }
+    /* Confetti */
+    .confetti-canvas {
+      pointer-events: none;
+      position: fixed;
+      left:0; top:0; width:100vw; height:100vh;
+      z-index: 9999;
+      display: block;
+      background: none;
+    }
+  </style>
+</head>
+<body>
+  <canvas class="confetti-canvas" id="confettiCanvas"></canvas>
+  <div class="container" id="gameContainer">
+    <h1>Battleship English: Countries Edition</h1>
+    <div class="scorebox" id="scoreBox">
+      Moves: <span id="moveCount">0</span>
+      &nbsp;|&nbsp;
+      Hits: <span id="hitCount">0</span>
+      &nbsp;|&nbsp;
+      Ships left: <span id="shipCount">0</span>
+    </div>
+    <div class="radar">
+      <div class="ring r1"></div>
+      <div class="ring r2"></div>
+      <div class="sweep"></div>
+      <div class="row-coords">
+        <div>A</div><div>B</div><div>C</div><div>D</div><div>E</div>
+        <div>F</div><div>G</div><div>H</div><div>I</div><div>J</div>
+      </div>
+      <div class="grid" id="gameGrid"></div>
+    </div>
+    <div class="coordinates">
+      <span>1</span><span>2</span><span>3</span><span>4</span><span>5</span>
+      <span>6</span><span>7</span><span>8</span><span>9</span><span>10</span>
+    </div>
+  </div>
+  <div class="overlay" id="questionOverlay" style="display:none;">
+    <div class="modal" id="questionModal" role="dialog" aria-modal="true">
+      <div class="modal-title">Answer to fire!</div>
+      <div class="question-txt" id="questionText"></div>
+      <div class="answers" id="answersBox"></div>
+    </div>
+  </div>
+  <div class="overlay" id="endOverlay" style="display:none;">
+    <div class="modal" id="endModal">
+      <div class="modal-title" id="endTitle"></div>
+      <div class="question-txt" id="endMessage"></div>
+      <button class="restart-btn" id="restartBtn">Play again</button>
+    </div>
+  </div>
+  <!-- AUDIO (hidden) -->
+  <audio id="sfx-click" src="data:audio/wav;base64,UklGRpIDAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YYIDAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg"> </audio>
+  <audio id="sfx-correct" src="data:audio/wav;base64,UklGRroAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YZ4AAABgA1EEgBYIFkgqCCQPiQ4YQgpNDAiJDk4FEkMVoZQAAAB//++AAAGAgH/wAQDBAAYAEMEAQYIBQQGBwAA//8PAAABgICAgICAAAkAAICYAgABAAEAAEABAQEBgIAAAACAgICAgA=="></audio>
+  <audio id="sfx-wrong" src="data:audio/wav;base64,UklGRuwAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YWwAAACh3AAfAP///wMAAAAAgAAAAAAAgAAAAAAAgAAAgAAAgAAgAACAgAAAgAAAAgAAIABgAAAAAICAAIAAAACAAAABAABCQAgAAAAgAAAAAA="></audio>
+  <script>
+    // Fisher-Yates Shuffle
+    function shuffleArray(arr) {
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+      return arr;
+    }
+
+    // === ENGLISH COUNTRY QUESTIONS (A1) ===
+    const QUESTIONS = [
+      {
+        q: "What is the capital of France?",
+        options: ["Rome", "London", "Paris", "Berlin"],
+        a: 2
+      },
+      {
+        q: "Which country is famous for pizza and pasta?",
+        options: ["Italy", "Brazil", "Canada", "Russia"],
+        a: 0
+      },
+      {
+        q: "The USA is also called ...?",
+        options: ["Great Britain", "The UK", "America", "STA"],
+        a: 1
+      },
+      {
+        q: "Which country is a big island and near New Zealand?",
+        options: ["Australia", "Argentina", "Egypt", "Sweden"],
+        a: 0
+      },
+      {
+        q: "Tokyo is the capital of which country?",
+        options: ["China", "Japan", "Korea", "Greece"],
+        a: 1
+      },
+      {
+        q: "Which country is famous for the Eiffel Tower?",
+        options: ["USA", "France", "Egypt", "Germany"],
+        a: 1
+      },
+      {
+        q: "The language spoken in Spain is ...?",
+        options: ["Portuguese", "Spanish", "Italian", "French"],
+        a: 1
+      },
+      {
+        q: "London is in which country?",
+        options: ["Canada", "Ireland", "England", "Norway"],
+        a: 2
+      },
+      {
+        q: "Mount Fuji is located in ...?",
+        options: ["India", "China", "Japan", "Mexico"],
+        a: 2
+      },
+      {
+        q: "Which country is known for kangaroos?",
+        options: ["Chile", "Australia", "Russia", "Egypt"],
+        a: 1
+      },
+      {
+        q: "Which country has pyramids?",
+        options: ["Turkey", "Egypt", "Norway", "Mexico"],
+        a: 1
+      },
+      {
+        q: "Rio de Janeiro is in ...?",
+        options: ["Brazil", "Portugal", "Argentina", "Italy"],
+        a: 0
+      }
+    ];
+
+    // SHIPS
+    const SHIP_SIZES = [4,3,3,2,2,2,1,1,1,1]; // classic Battleship ships: 1x4, 2x3, 3x2, 4x1
+    const GRID_SIZE = 10;
+
+    // Game state
+    let grid = [],
+        ships = [],
+        shipsLeft = SHIP_SIZES.length,
+        moves = 0,
+        hits = 0,
+        questionsPool = [],
+        currentCell = null,
+        gameOver = false;
+
+    // DOM refs
+    const gridEl = document.getElementById('gameGrid');
+    const moveCountEl = document.getElementById('moveCount');
+    const hitCountEl = document.getElementById('hitCount');
+    const shipCountEl = document.getElementById('shipCount');
+    const qOverlay = document.getElementById('questionOverlay');
+    const qText = document.getElementById('questionText');
+    const qBox = document.getElementById('answersBox');
+    const endOverlay = document.getElementById('endOverlay');
+    const endTitle = document.getElementById('endTitle');
+    const endText = document.getElementById('endMessage');
+    const confettiCanvas = document.getElementById('confettiCanvas');
+    const sfxClick = document.getElementById('sfx-click');
+    const sfxCorrect = document.getElementById('sfx-correct');
+    const sfxWrong = document.getElementById('sfx-wrong');
+
+    // ====== GAME INIT ======
+    function newGame() {
+      // Reset state
+      moves = 0; hits = 0; gameOver = false;
+      grid = Array(GRID_SIZE*GRID_SIZE).fill(0); // 0:empty, 1:ship, 2:hit, 3:miss
+      ships = [];
+      shipsLeft = SHIP_SIZES.length;
+      questionsPool = shuffleArray([...QUESTIONS]);
+      currentCell = null;
+      moveCountEl.innerText = moves;
+      hitCountEl.innerText = hits;
+      shipCountEl.innerText = shipsLeft;
+      endOverlay.style.display = 'none';
+      confettiCanvas.width = confettiCanvas.height = 0;
+      drawGrid();
+      placeShips();
+      updateScore();
+    }
+
+    // ===== GRID DRAW =====
+    function drawGrid() {
+      gridEl.innerHTML = '';
+      gridEl.style.pointerEvents = gameOver ? 'none' : 'all';
+      for (let i = 0; i < GRID_SIZE * GRID_SIZE; ++i) {
+        const div = document.createElement('div');
+        div.className = 'cell' + (grid[i]===2 ? ' hit' : '') + (grid[i]===3 ? ' miss' : '');
+        div.dataset.idx = i;
+        // NO ships shown (for computer)
+        if (grid[i]===2) div.innerHTML = '<svg width="22" height="22"><circle cx="11" cy="11" r="6.5" fill="#fff" opacity=".24"/><circle cx="11" cy="11" r="4.5" fill="#ec61fb" opacity="1"/></svg>';
+        if (grid[i]===3) div.innerHTML = '<svg width="18" height="18"><circle cx="9" cy="9" r="7" fill="#fff" opacity=".17"/><circle cx="9" cy="9" r="5" fill="#5acaff" opacity=".85"/></svg>';
+        if (grid[i]===2 || grid[i]===3 || gameOver)
+          div.classList.add('locked');
+        // Touch/click events
+        div.addEventListener('click', handleCellFire);
+        div.addEventListener('touchend', handleCellFire, {passive:true});
+        gridEl.appendChild(div);
+      }
+    }
+
+    // ==== SHIP PLACEMENT ====
+    function placeShips() {
+      for (let n=0; n<SHIP_SIZES.length; ++n) {
+        let placed = false, size = SHIP_SIZES[n], maxfail=80;
+        while (!placed && maxfail>0) {
+          const vertical = Math.random() < 0.5;
+          const row = Math.floor(Math.random() * (vertical ? GRID_SIZE-size+1 : GRID_SIZE));
+          const col = Math.floor(Math.random() * (vertical ? GRID_SIZE : GRID_SIZE-size+1));
+          let indices = [];
+          let conflict = false;
+          // Find positions
+          for (let s=0; s<size; ++s) {
+            let i = vertical ? (row+s)*GRID_SIZE + col : row*GRID_SIZE + (col+s);
+            if (grid[i]===1) {conflict=true; break;}
+            // Also check surrounding for diagonal/touch
+            for (let dr=-1;dr<=1;++dr)
+              for (let dc=-1;dc<=1;++dc) {
+                let r=vertical?(row+s)+dr:row+dr, c=vertical?col+dc:(col+s)+dc;
+                if (r<0||r>=GRID_SIZE||c<0||c>=GRID_SIZE) continue;
+                let idx = r*GRID_SIZE+c;
+                if (grid[idx]===1) {conflict=true; break;}
+              }
+            if (conflict) break;
+            indices.push(i);
+          }
+          if (!conflict && indices.length===size) {
+            indices.forEach(idx=>grid[idx]=1); // Place ship
+            ships.push({positions:indices, hits:Array(size).fill(false)});
+            placed = true;
+          }
+          maxfail--;
+        }
+      }
+      shipCountEl.innerText = shipsLeft;
+    }
+
+    // ==== GRID FIRE HANDLER ====
+    function handleCellFire(evt) {
+      evt.preventDefault();
+      if (gameOver) return;
+      // Desktop: evt.target.dataset.idx, Mobile: evt.currentTarget.dataset.idx
+      const idx = Number(evt.target.dataset.idx || evt.currentTarget.dataset.idx);
+      if (grid[idx]===2 || grid[idx]===3) return;
+      sfxClick.currentTime=0; sfxClick.play();
+      // Ask question FIRST
+      currentCell = idx;
+      askQuestion();
+    }
+
+    // === QUESTION DIALOG ===
+    function askQuestion() {
+      if (questionsPool.length === 0) {
+        // Out of questions: play as miss
+        resolveFire(false, true, "No questions left. Automatic miss.");
+        return;
+      }
+      let qobj = questionsPool.shift(); // REMOVE question (no repeats)
+      qText.innerText = qobj.q;
+      qBox.innerHTML = '';
+      shuffleArray(qobj.options);
+      // Locate correct index after shuffling
+      let rightAns = qobj.options.indexOf(qobj.options[qobj.a]);
+      qobj.a = rightAns;
+      // Draw answers
+      qobj.options.forEach((opt, i) => {
+        let btn = document.createElement('button');
+        btn.className = 'answer-btn';
+        btn.innerText = opt;
+        btn.onclick = () => {
+          sfxClick.currentTime=0; sfxClick.play();
+          setTimeout(()=>{
+              resolveFire(i === qobj.a, false);
+              qOverlay.style.display = 'none';
+          },200);
+        };
+        // Touch-events for mobile
+        btn.addEventListener('touchend', function(ev){
+          ev.preventDefault();
+          sfxClick.currentTime=0; sfxClick.play();
+          setTimeout(()=>{
+              resolveFire(i === qobj.a, false);
+              qOverlay.style.display = 'none';
+          },200);
+        },{passive:true});
+        qBox.appendChild(btn);
+      });
+      // Modal show
+      qOverlay.style.display = 'flex';
+    }
+
+    // ==== RESOLVE FIRE ====
+    function resolveFire(isCorrect, autoMiss=false, sysMsg="") {
+      // user answer: isCorrect or forced miss
+      let idx = currentCell;
+      moves++;
+      moveCountEl.innerText = moves;
+      if (isCorrect) {
+        sfxCorrect.currentTime=0; sfxCorrect.play();
+        // Is hit?
+        if (grid[idx]===1) {
+            grid[idx]=2;
+            ++hits;
+            hitCountEl.innerText = hits;
+            updateShips(idx);
+            updateScore();
+            drawGrid();
+            if (shipsLeft===0) {
+              setTimeout(()=>{endGame(true)}, 420);
+            }
+            return;
+        }
+        // No ship here, regular miss
+        grid[idx]=3;
+        drawGrid();
+        updateScore();
+      } else {
+        sfxWrong.currentTime=0; sfxWrong.play();
+        grid[idx]=3;
+        drawGrid();
+        updateScore();
+      }
+      // miss info
+      if (autoMiss && sysMsg) {
+        setTimeout(()=>{alert(sysMsg)},200);
+      }
+    }
+
+    function updateShips(idx) {
+      // Mark hit in ship structs
+      for (let ship of ships) {
+        let pi = ship.positions.indexOf(idx);
+        if (pi !== -1) {
+          ship.hits[pi] = true;
+          if (ship.hits.every(Boolean)) {
+            shipsLeft--;
+            shipCountEl.innerText = shipsLeft;
+          }
+          return;
+        }
+      }
+    }
+
+    // Move/score update
+    function updateScore() {
+      moveCountEl.innerText = moves;
+      hitCountEl.innerText = hits;
+      shipCountEl.innerText = shipsLeft;
+    }
+
+    // ==== END GAME ====
+    function endGame(victory) {
+      gameOver = true;
+      drawGrid();
+      if (victory) {
+        endTitle.innerText = "Mission accomplished!";
+        endText.innerHTML = `All ships destroyed in <b>${moves}</b> moves.<br/>You are a real navigator!`;
+        showConfetti();
+        sfxCorrect.currentTime=0;
+        sfxCorrect.play();
+      } else {
+        endTitle.innerText = "Game Over!";
+        endText.innerHTML = `Try again and improve your skills.`;
+        // Fade confetti
+        confettiCanvas.width = confettiCanvas.height = 0;
+      }
+      endOverlay.style.display = 'flex';
+    }
+    // Restart
+    document.getElementById('restartBtn').onclick = ()=>{
+      sfxClick.currentTime=0; sfxClick.play();
+      setTimeout(()=> {newGame();}, 220);
+    }
+
+    // ==== CONFETTI ANIMATION ====
+    function showConfetti() {
+      confettiCanvas.width = window.innerWidth;
+      confettiCanvas.height = window.innerHeight;
+      const ctx = confettiCanvas.getContext('2d');
+      let confs = [];
+      for (let i=0; i<76; ++i) confs.push(makeConfetto(i));
+      let t0 = performance.now();
+      function draw(now) {
+        ctx.clearRect(0,0,confettiCanvas.width,confettiCanvas.height);
+        for (const p of confs) {
+          ctx.save();
+          ctx.translate(p.x,p.y);
+          ctx.rotate(p.rotation+now/1500);
+          ctx.scale(p.side,1);
+          ctx.fillStyle = p.color;
+          ctx.globalAlpha = p.alpha;
+          ctx.fillRect(-p.w/2,-p.h/2,p.w,p.h);
+          ctx.restore();
+          // update
+          p.y += p.v*1.2+Math.random();
+          p.x += Math.sin(now/240+p.y/19)*0.5;
+          p.rotation += 0.009;
+          p.v *= 0.992;
+          p.alpha *= 0.9956;
+        }
+        confs = confs.filter(c=>c.y < window.innerHeight && c.alpha > 0.07);
+        if (confs.length>0) requestAnimationFrame(draw);
+        else confettiCanvas.width = confettiCanvas.height = 0;
+      }
+      requestAnimationFrame(draw);
+    }
+    function makeConfetto(i) {
+      const palette=['#0DEDCC','#15cefb', '#FFF', '#ec61fb', '#ffed62', '#16dee5', '#3d7cfb','#FAA1FF'];
+      const c = palette[Math.floor(Math.random()*palette.length)];
+      return {
+        x: Math.random()*window.innerWidth,
+        y: -24-Math.random()*90,
+        w: 9+Math.random()*8,
+        h: 16+Math.random()*7,
+        side: Math.random() > 0.5 ? 1 : -1,
+        alpha: 0.84+Math.random()*0.16,
+        color: c,
+        rotation: Math.random()*Math.PI,
+        v: 1+Math.random()*2.7,
+      }
+    }
+
+    // ==== INIT
+    newGame();
+
+    // Handle window resize for confetti canvas (if open)
+    window.addEventListener('resize', function(){
+      if (confettiCanvas.width > 0) {
+        confettiCanvas.width = window.innerWidth;
+        confettiCanvas.height = window.innerHeight;
+      }
+    });
+
+    // Prevent page scroll on number grid touch (iOS)
+    gridEl.addEventListener('touchmove', function(e){e.preventDefault();},{passive:false});
+  </script>
+</body>
+</html>
